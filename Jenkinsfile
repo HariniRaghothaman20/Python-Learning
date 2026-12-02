@@ -23,7 +23,34 @@ pipeline {
         stage('Install dependencies') {
             steps {
                 dir('Automation/petstore-automation') {
-                    bat 'python -m venv .venv'
+                    bat '''
+                        @echo off
+                        if defined JENKINS_PYTHON (
+                            "%JENKINS_PYTHON%" --version
+                            if errorlevel 1 exit /b 1
+                            "%JENKINS_PYTHON%" -m venv .venv
+                        ) else (
+                            where py >nul 2>nul
+                            if not errorlevel 1 (
+                                py -3 --version
+                                if errorlevel 1 (
+                                    echo The py launcher is installed but Python 3 could not be located.
+                                    exit /b 1
+                                )
+                                py -3 -m venv .venv
+                            ) else (
+                                where python >nul 2>nul
+                                if errorlevel 1 (
+                                    echo Python was not found. Add Python to the Jenkins service PATH or set JENKINS_PYTHON to the full path of python.exe.
+                                    exit /b 1
+                                )
+                                python --version
+                                if errorlevel 1 exit /b 1
+                                python -m venv .venv
+                            )
+                        )
+                        if errorlevel 1 exit /b 1
+                    '''
                     bat '.venv\\Scripts\\python.exe -m pip install --upgrade pip'
                     bat '.venv\\Scripts\\python.exe -m pip install -r requirements.txt'
                     bat 'if not exist results mkdir results'
