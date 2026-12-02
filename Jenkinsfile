@@ -1,11 +1,17 @@
 pipeline {
-    agent any
+    agent {
+        label 'windows'
+    }
+
+    options {
+        timestamps()
+    }
 
     parameters {
         choice(
             name: 'TEST_SUITE',
             choices: ['all', 'api', 'smoke', 'authorization'],
-            description: 'Which Petstore tests to run'
+            description: 'Select which Petstore API tests to run'
         )
     }
 
@@ -16,22 +22,34 @@ pipeline {
             }
         }
 
-        stage('Install and test') {
+        stage('Install dependencies') {
             steps {
                 dir('Automation/petstore-automation') {
-                    sh '''
-                        python3 -m venv .venv
-                        .venv/bin/python -m pip install -r requirements.txt
-                        mkdir -p results
+                    bat 'python -m venv .venv'
+                    bat '.venv\\Scripts\\python.exe -m pip install --upgrade pip'
+                    bat '.venv\\Scripts\\python.exe -m pip install -r requirements.txt'
+                    bat 'if not exist results mkdir results'
+                }
+            }
+        }
 
-                        case "$TEST_SUITE" in
-                          all)           .venv/bin/python -m pytest --junitxml=results/junit.xml ;;
-                          api)           .venv/bin/python -m pytest -m api --junitxml=results/junit.xml ;;
-                          smoke)         .venv/bin/python -m pytest -m smoke --junitxml=results/junit.xml ;;
-                          authorization) .venv/bin/python -m pytest -m authorization --junitxml=results/junit.xml ;;
-                          *) echo "Unsupported test selection"; exit 1 ;;
-                        esac
-                    '''
+        stage('Run tests') {
+            steps {
+                dir('Automation/petstore-automation') {
+                    script {
+                        def markerArguments = [
+                            all: '',
+                            api: '-m api',
+                            smoke: '-m smoke',
+                            authorization: '-m authorization'
+                        ]
+                        def selection = markerArguments[params.TEST_SUITE]
+                        if (selection == null) {
+                            error("Unsupported test selection: ${params.TEST_SUITE}")
+                        }
+
+                        bat ".venv\\Scripts\\python.exe -m pytest ${selection} --junitxml=results\\junit.xml"
+                    }
                 }
             }
         }
@@ -40,9 +58,9 @@ pipeline {
     post {
         always {
             junit allowEmptyResults: true,
-                  testResults: 'Automation/petstore-automation/results/junit.xml'
+                testResults: 'Automation/petstore-automation/results/junit.xml'
             archiveArtifacts allowEmptyArchive: true,
-                            artifacts: 'Automation/petstore-automation/report.html, Automation/petstore-automation/pytest.log, Automation/petstore-automation/results/junit.xml'
+                artifacts: 'Automation/petstore-automation/report.html, Automation/petstore-automation/pytest.log, Automation/petstore-automation/results/junit.xml'
         }
     }
 }
