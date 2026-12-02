@@ -1,0 +1,68 @@
+name: Petstore API tests
+
+on:
+  push:
+    paths:
+      - "Automation/petstore-automation/**"
+      - ".github/workflows/petstore-api-tests.yml"
+  pull_request:
+    paths:
+      - "Automation/petstore-automation/**"
+      - ".github/workflows/petstore-api-tests.yml"
+  workflow_dispatch:
+    inputs:
+      test_suite:
+        description: Test selection
+        required: true
+        type: choice
+        options:
+          - all
+          - api
+          - smoke
+          - authorization
+        default: all
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Automation/petstore-automation
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Run selected tests
+        env:
+          TEST_SUITE: ${{ inputs.test_suite || 'all' }}
+        run: |
+          case "$TEST_SUITE" in
+            all) python -m pytest ;;
+            api) python -m pytest -m api ;;
+            smoke) python -m pytest -m smoke ;;
+            authorization) python -m pytest -m authorization ;;
+            *) echo "Unsupported test selection: $TEST_SUITE"; exit 1 ;;
+          esac
+
+      - name: Upload test report and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: petstore-api-${{ inputs.test_suite || 'all' }}-results
+          path: |
+            Automation/petstore-automation/report.html
+            Automation/petstore-automation/pytest.log
+          if-no-files-found: warn
